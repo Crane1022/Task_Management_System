@@ -77,7 +77,7 @@ const days = computed(() => Array.from({ length: bMonth.value === '02' ? 29 : ['
     <p class="text-xs text-muted">Pick one to put it on, then press Apply changes. On a festival day your pet also wears that day's outfit for the day, without changing your choices.</p>
 
     <div class="grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
-      <label v-if="festive.settings.allowOptOut" class="flex items-start justify-between gap-3 rounded-xl border border-line p-3">
+      <label v-if="festive.settings.allowOptOut" class="relative flex items-start justify-between gap-3 rounded-xl border border-line p-3">
         <span><span class="block text-sm font-extrabold">Festive effects</span><span class="block text-xs text-muted">Decorations, outfits, pop-ups and greetings on special days. Only changes your own screen.</span></span>
         <input v-model="effectsOff" type="checkbox" class="sr-only" :true-value="false" :false-value="true" />
         <span class="relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition-colors" :class="!festive.mine.effectsOff ? 'bg-accent' : 'bg-line'" aria-hidden="true"><span class="absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-[left]" :class="!festive.mine.effectsOff ? 'left-[22px]' : 'left-0.5'" /></span>

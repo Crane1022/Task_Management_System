@@ -64,7 +64,6 @@ const hanging = (n) => Array.from({ length: n }, (_, i) => ({ right: 4 + i * 9 +
       <template v-if="has('pelita') || has('diyas')"><svg v-for="i in 3" :key="'d' + i" width="36" height="34" viewBox="0 0 44 40"><path d="M22 2q7 9 0 16q-7-7 0-16z" fill="#f7a531" class="fd-flicker" /><path d="M4 22h36q-4 16-18 16T4 22z" :fill="has('diyas') ? '#c0612b' : '#5f8d4e'" /></svg></template>
       <template v-if="has('hibiscus')"><svg v-for="i in 2" :key="'b' + i" width="44" height="44" viewBox="0 0 56 56"><g fill="#d7263d"><ellipse cx="28" cy="14" rx="10" ry="13" /><ellipse cx="42" cy="26" rx="10" ry="13" transform="rotate(72 42 26)" /><ellipse cx="37" cy="43" rx="10" ry="13" transform="rotate(144 37 43)" /><ellipse cx="19" cy="43" rx="10" ry="13" transform="rotate(216 19 43)" /><ellipse cx="14" cy="26" rx="10" ry="13" transform="rotate(288 14 26)" /></g><circle cx="28" cy="29" r="5" fill="#f2c94c" /></svg></template>
       <template v-if="has('paddy')"><svg v-for="i in 4" :key="'p' + i" class="fd-sway" :style="{ animationDuration: 3 + i * 0.3 + 's' }" width="26" height="90" viewBox="0 0 34 120"><path d="M17 120Q15 70 22 20" stroke="#6f8f3a" stroke-width="3" fill="none" /><g fill="#d9b44a"><ellipse cx="24" cy="18" rx="4" ry="7" /><ellipse cx="27" cy="30" rx="4" ry="7" /><ellipse cx="18" cy="28" rx="4" ry="7" /><ellipse cx="26" cy="42" rx="4" ry="7" /></g></svg></template>
-      <span class="flex-1" />
       <svg v-if="has('tree')" width="70" height="120" viewBox="0 0 80 140"><path d="M40 6l30 48h-14l22 36h-16l18 30H2l18-30H4l22-36H10z" fill="#3d6b45" /><rect x="34" y="120" width="12" height="16" fill="#7a5a3a" /><circle cx="30" cy="60" r="4" fill="#e8823a" /><circle cx="50" cy="84" r="4" fill="#c0392b" /><circle cx="28" cy="104" r="4" fill="#f2c94c" /><path d="M40 0l3 6h6l-5 4l2 6l-6-4l-6 4l2-6l-5-4h6z" fill="#f2c94c" /></svg>
     </div>
     <div v-if="has('snow')" class="fd-snowbank" />
@@ -103,9 +102,13 @@ const hanging = (n) => Array.from({ length: n }, (_, i) => ({ right: 4 + i * 9 +
 @keyframes fd-flicker { 50% { transform: scaleY(0.82); opacity: 0.8; } }
 .fd-fly { position: absolute; top: calc(var(--top) + 60px); left: 0; animation: fd-fly 14s linear infinite; }
 @keyframes fd-fly { from { transform: translateX(-130px); } to { transform: translateX(110vw); } }
-.fd-bats { position: absolute; top: calc(var(--top) + 30px); left: 10%; animation: fd-bob 3s ease-in-out infinite; }
+/* top decorations stay on the right, away from page titles (which sit on the left) */
+.fd-bats { position: absolute; top: calc(var(--top) + 12px); right: 24%; animation: fd-bob 3s ease-in-out infinite; }
 @keyframes fd-bob { 50% { transform: translateY(-8px); } }
-.fd-ground { position: absolute; left: 0; right: 0; bottom: var(--bottom); display: flex; align-items: flex-end; gap: 6px; padding: 0 12px 6px; }
+/* ground decorations sit bottom right: bottom left is under the sidebar on a computer */
+.fd-ground { position: absolute; left: 0; right: 0; bottom: var(--bottom); display: flex; align-items: flex-end; justify-content: flex-end; gap: 6px; padding: 0 12px 6px; }
+/* behind the app the decorations are a little softer, so text in front of them stays easy to read */
+.fixed.festive-decor { opacity: 0.8; }
 .fd-snowbank { position: absolute; left: 0; right: 0; bottom: var(--bottom); height: 18px; background: #fff; border-radius: 60% 40% 0 0 / 18px 14px 0 0; opacity: 0.9; }
 .dark .fd-snowbank { opacity: 0.35; }
 .fd-flash { position: absolute; inset: 0; background: #fff; opacity: 0; animation: fd-flash 9s linear infinite; }
