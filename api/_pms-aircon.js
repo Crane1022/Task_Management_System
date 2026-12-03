@@ -6,7 +6,7 @@
 //
 //   - Due = at least one aircon of the unit is Overdue or Due soon (next service within 30 days), the same sums as the PMS
 //     page (src/lib/aircon.js there, copied below). A unit whose aircons were never serviced does NOT get a card.
-//   - One card per unit per service round: id aircon-<unitId>-<due date>, on the property's board (id aircon-<propertyId>,
+//   - One card per unit per service round: id aircon-<hash of unitId>-<due date> (cardId below), on the property's board (id aircon-<propertyId>,
 //     made the first time the property has a due unit, columns TODO, DOING, DONE). While a unit has an open card, that card
 //     is kept up to date (title, due date, checklist) instead of a new one being made.
 //   - Checklist: one line per aircon of the unit, ticked when the PMS has a service for it and its next service is more than
@@ -20,6 +20,12 @@ import { getServices, readPmsDoc, text, HttpError, PMS_PROJECT, isDirectorRole }
 import { boardColumns, endPosition, commitOrConflict } from './_lib/board.js'
 import { liveColumns } from './_lib/issueStatus.js'
 import { plain } from './_pms-issues.js'
+import { createHash } from 'node:crypto'
+
+// A card's id. PMS unit ids are "<propertyId>_<unitCode>", but a task id must have no "_" (its activity records are
+// "<taskId>_<slot>" and firestore.rules splits on "_"), so the unit id goes in as a short hash. (3 Dec 2026: the first
+// version used the unit id itself, and those cards could not be edited in the browser.)
+export const cardId = (unitId, due) => `aircon-${createHash('sha1').update(String(unitId)).digest('hex').slice(0, 16)}-${due}`
 
 export const AIRCON_WORKSPACE = 'Aircon Services'
 export const AIRCON_LINK_TYPE = 'aircon'
@@ -163,7 +169,7 @@ async function createCard(db, FieldValue, Timestamp, me, ctx, unit, list, due) {
   if (!column) throw new HttpError(409, `The board "${board.name}" has no open column`)
   const c = cardFor(unit, list, due, propertyName)
   const now = FieldValue.serverTimestamp()
-  const ref = db.collection('tasks').doc(`aircon-${unit.id}-${due}`)
+  const ref = db.collection('tasks').doc(cardId(unit.id, due))
   const batch = db.batch()
   batch.create(ref, {
     projectId: DEFAULT_PROJECT_ID, boardId: board.id, workspaceId,
@@ -234,6 +240,19 @@ async function updateCard(db, FieldValue, Timestamp, me, ctx, snap, unit, list, 
   return allDone && !t.completedAt ? 'completed' : 'updated'
 }
 
+// A card removed with its activity records and comments (as a deleted PMS ticket's card in _pms-issues.js)
+async function removeCard(db, snap) {
+  const acts = await db.collection('task_activities').where('taskId', '==', snap.id).get()
+  for (let i = 0; i < acts.docs.length; i += 400) {
+    const batch = db.batch()
+    acts.docs.slice(i, i + 400).forEach((d) => batch.delete(d.ref ?? db.collection('task_activities').doc(d.id)))
+    await batch.commit()
+  }
+  const ref = snap.ref ?? db.collection('tasks').doc(snap.id)
+  if (typeof db.recursiveDelete === 'function') await db.recursiveDelete(ref)
+  else await ref.delete()
+}
+
 // data: { propertyId }  ->  { ok, propertyId, boardId, due, created, updated, completed, reopened, unchanged }
 export async function syncAircon(me, data) {
   if (!mayAircon(me)) throw new HttpError(403, 'Only Directors, Operations and Maintenance sync aircon services')
@@ -256,8 +275,14 @@ export async function syncAircon(me, data) {
 
   // this property's cards, by unit
   const cardSnap = await db.collection('tasks').where('airconPropertyId', '==', propertyId).get()
+  // Cards from the first version (id with "_", could not be edited in the browser) are removed here and made again below
+  const oldCards = cardSnap.docs.filter((d) => d.id.includes('_'))
+  for (const d of oldCards) await removeCard(db, d)
   const cardsByUnit = {}
-  for (const d of cardSnap.docs) { const u = d.data().airconUnitId; if (u) (cardsByUnit[u] = cardsByUnit[u] || []).push(d) }
+  for (const d of cardSnap.docs) {
+    const u = d.data().airconUnitId
+    if (u && !d.id.includes('_')) (cardsByUnit[u] = cardsByUnit[u] || []).push(d)
+  }
 
   const out = { ok: true, propertyId, boardId: null, due: 0, created: 0, updated: 0, completed: 0, reopened: 0, unchanged: 0 }
   const base = { propertyId, propertyName } // enough to update a card; the board is only looked up (or made) to add one
@@ -286,7 +311,7 @@ export async function syncAircon(me, data) {
       if (!due.length && !list.some(airconDone)) result = 'unchanged'
       else result = await updateCard(db, FieldValue, Timestamp, me, ctx || base, open, unit, list, dueDay || open.data().airconDue)
     } else if (due.length) {
-      const same = cards.find((d) => d.id === `aircon-${u.id}-${dueDay}`)
+      const same = cards.find((d) => d.id === cardId(u.id, dueDay))
       result = same
         ? await updateCard(db, FieldValue, Timestamp, me, await context(), same, unit, list, dueDay) // done before, not finished in the PMS
         : await createCard(db, FieldValue, Timestamp, me, await context(), unit, list, dueDay)
