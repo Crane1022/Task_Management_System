@@ -17,6 +17,7 @@ import { subscribeBoardDoc, subscribeWorkspace } from '@/services/workspaceServi
 import { pushToPms, raiseInPms, syncIssue, clearDeletedTickets, deleteInPms } from '@/services/pmsIssues'
 import { isIssueTask, MAINTENANCE_WORKSPACE } from '@/utils/issueStatus'
 import { pushLeadToPms, leadListingGone } from '@/services/pmsOwnerLeads'
+import { isAirconCard, pushAirconToPms, syncAircon } from '@/services/pmsAircon'
 import { isLinkedLead, isOwnerLeadsWorkspace, isOwnerLeadsBoardDoc } from '@/utils/ownerLeadStatus'
 import { startOfToday } from '@/utils/dates'
 import { STEP, byPosition, positionBetween, mergeColumnOrder } from '@/utils/ordering'
@@ -387,6 +388,9 @@ export const useBoardStore = defineStore('board', () => {
       await pushLeadToPms(task, { column: moving ? column : null, title: 'title' in changes ? changes.title : null,
         description: 'description' in changes ? (changes.description ?? '') : null }, auth.profile)
     }
+    // an aircon card's checklist: ticks, new and renamed aircons go to the PMS first (it may refuse); 3 Dec 2026
+    const airconChecklist = isAirconCard(task) && 'subtasks' in changes
+    if (airconChecklist) changes.subtasks = await pushAirconToPms(task, changes.subtasks, auth.profile) ?? changes.subtasks
     if (column) { // moved from the status dropdown (a column of the task's own board)
       await moveTask(task, column, endPosition(column.id), auth.profile)
       if (task.columnId !== column.id) notif.taskMoved(task, column.name, column.isDone)
