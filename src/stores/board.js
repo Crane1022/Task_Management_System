@@ -399,8 +399,6 @@ export const useBoardStore = defineStore('board', () => {
     }
     if (Object.keys(changes).length) await updateTask(task.id, changes, notes, auth.profile)
     if (changes.assignedTo) notif.taskAssigned(task, changes.assignedTo.filter((id) => !(task.assignedTo ?? []).includes(id)))
-    // the card then follows the PMS again (all serviced: it goes to DONE); the PMS is already saved, so a failure only waits
-    if (airconChecklist) syncAircon(task.airconPropertyId).catch((e) => console.warn('Aircon card sync:', e.message))
     if (!quiet) ui.toast('Task saved')
     return true
   }, 'Could not save task')

@@ -353,7 +353,7 @@ const doMove = (d, c) => runBusy('move', props.onMove, d, c)
                 @keydown.enter.prevent="keepSub(s)" @keydown.esc.stop.prevent="cancelSub" @blur="keepSub(s)" />
               <button v-else type="button" class="min-w-0 flex-1 rounded px-1 py-0.5 text-left text-sm transition-colors hover:bg-bg disabled:hover:bg-transparent" :class="s.done && 'text-muted line-through'" :disabled="readonly" :title="readonly ? null : 'Click to edit'" @click="editSub(s)">{{ s.title }}</button>
               <button v-if="!readonly && editingSub !== s.id" type="button" class="text-muted hover:text-accent" :aria-label="`Edit ${s.title}`" @click="editSub(s)"><Pencil class="h-4 w-4" /></button>
-              <button v-if="!lockedSub(s)" type="button" class="text-muted hover:text-red-600" aria-label="Remove item" @mousedown.prevent @click="form.subtasks.splice(i, 1); editingSub = ''"><Trash2 class="h-4 w-4" /></button>
+              <button type="button" class="text-muted hover:text-red-600" aria-label="Remove item" @mousedown.prevent @click="form.subtasks.splice(i, 1); editingSub = ''"><Trash2 class="h-4 w-4" /></button>
             </li>
           </ul>
           <div class="mt-2 flex gap-2">
