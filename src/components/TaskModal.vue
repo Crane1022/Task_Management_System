@@ -6,7 +6,6 @@ import { toInput, fromInput } from '@/utils/dates'
 import ConfirmDialog from './ConfirmDialog.vue'
 import { useUiStore } from '@/stores/ui'
 import TaskAttachments from './TaskAttachments.vue'
-import TaskDeps from './TaskDeps.vue'
 import RichText from './RichText.vue'
 import { toggleBold, toggleList, continueList } from '@/utils/richText'
 import DescriptionLinks from './DescriptionLinks.vue'
@@ -69,7 +68,6 @@ const form = ref({
   assignedTo: [...(t?.assignedTo ?? [])],
   startDate: toInput(t?.startDate),
   dueDate: t ? toInput(t.dueDate) : props.defaultDue,
-  estimatedHours: t?.estimatedHours ?? '',
   labels: (t?.labels ?? []).join(', '),
   subtasks: (t?.subtasks ?? []).map((s) => ({ ...s })),
 })
@@ -230,7 +228,6 @@ function payload() {
     assignedTo: f.assignedTo,
     startDate: fromInput(f.startDate),
     dueDate: fromInput(f.dueDate),
-    estimatedHours: f.estimatedHours === '' ? null : Number(f.estimatedHours),
     labels: f.labels.split(',').map((l) => l.trim()).filter(Boolean),
     subtasks: f.subtasks,
   }
@@ -323,7 +320,6 @@ const doMove = (d, c) => runBusy('move', props.onMove, d, c)
             <input id="t-cat" v-model="form.category" class="input" placeholder="e.g. Move-in" /></div>
           <div><label class="label" for="t-start">Start date</label><input id="t-start" v-model="form.startDate" type="date" class="input" /></div>
           <div><label class="label" for="t-due">Deadline</label><input id="t-due" v-model="form.dueDate" type="date" class="input" /></div>
-          <div><label class="label" for="t-hrs">Estimated hours</label><input id="t-hrs" v-model="form.estimatedHours" type="number" min="0" step="0.5" class="input" /></div>
           <div><label class="label" for="t-labels">Labels (comma separated)</label><input id="t-labels" v-model="form.labels" class="input" placeholder="Urgent client, Inspection" /></div>
         </div>
 
@@ -361,7 +357,6 @@ const doMove = (d, c) => runBusy('move', props.onMove, d, c)
         </div>
 
         <template v-if="t">
-          <TaskDeps :task="liveTask ?? t" :can-edit="!readonly" />
           <TaskAttachments :task-id="t.id" :attachments="(liveTask ?? t).attachments ?? []" :can-edit="!readonly" />
           <TaskMove v-if="!readonly" :destinations="destinations" :current-board-id="t.boardId" :load-columns="loadColumns" @move="doMove" />
           <TaskComments :task-id="t.id" :users="users" :can-comment="!readonly" :can-moderate="canModerate" :task="liveTask ?? t" />

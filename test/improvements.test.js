@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { friendly, friendlySentence, codeOf } from '../src/utils/errors.js'
-import { blockersOf, openBlockers, holdingUp, canFinish, makesLoop, waitingMessage } from '../src/utils/deps.js'
 import { monthGrid, weekDays, dayKey, parseDay, mondayOf, byDueDay } from '../src/utils/calendar.js'
 import { splitHits, snippet, searchAll, fileHits } from '../src/utils/search.js'
 
@@ -13,22 +12,6 @@ test('error codes become sentences people understand', () => {
   assert.equal(friendly(new Error('That link is already attached.')), 'That link is already attached') // our own words are kept
   assert.match(friendly(new Error('FirebaseError: [code=internal] boom')), /something went wrong/) // raw text is not shown
   assert.match(friendlySentence({ code: 'aborted' }), /^Someone else changed it.*\.$/)
-})
-
-const done = { toMillis: () => 1 }
-const T = (id, extra = {}) => ({ id, title: id.toUpperCase(), ...extra })
-
-test('dependencies: waiting on, holding up, and when a task may be finished', () => {
-  const all = [T('a', { blockedBy: ['b', 'c', 'gone'] }), T('b', { completedAt: done }), T('c'), T('d', { blockedBy: ['a'] })]
-  assert.deepEqual(blockersOf(all[0], all).map((b) => [b.id, b.done, !!b.task]), [['b', true, true], ['c', false, true], ['gone', false, false]])
-  assert.deepEqual(openBlockers(all[0], all).map((b) => b.id), ['c']) // a task nobody can see never blocks
-  assert.deepEqual(holdingUp(all[0], all).map((t) => t.id), ['d'])
-  assert.equal(canFinish(all[0], all), false)
-  assert.equal(canFinish(all[2], all), true)
-  assert.match(waitingMessage(all[0], all), /waiting on “C”/)
-  assert.equal(makesLoop('c', 'd', all), true) // d waits on a, which waits on c
-  assert.equal(makesLoop('c', 'b', all), false)
-  assert.equal(makesLoop('a', 'a', all), true)
 })
 
 test('calendar: whole weeks from Monday, and tasks grouped by their deadline day', () => {

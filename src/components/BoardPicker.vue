@@ -12,13 +12,16 @@ const route = useRoute()
 const router = useRouter()
 const ws = useWorkspaceStore()
 const groups = computed(() => ws.workspaces
+  .filter((w) => !w.archived) // an archived workspace is hidden here too, like in the sidebar
   .map((w) => ({ ws: w, boards: (ws.boards[w.id] ?? []).filter((b) => !b.archived) }))
   .filter((g) => g.boards.length))
 function choose(id) {
   if (route.name === 'board' || route.name === 'board-by-id') router.push(id === 'main' ? '/board' : `/b/${id}`)
   else ui.setActiveBoard(id)
 }
-const known = computed(() => ui.activeBoardId === 'main' || ws.boardById(ui.activeBoardId))
+// is the open board one of the options above? If not (e.g. its workspace was archived), keep a "This board" entry
+// (the Main board inside an archived workspace counts as not listed: its own option is only shown while it has no workspace)
+const known = computed(() => (ui.activeBoardId === 'main' && !ws.boardById('main')) || groups.value.some((g) => g.boards.some((b) => b.id === ui.activeBoardId)))
 </script>
 
 <template>

@@ -8,8 +8,7 @@ import { useCompanionStore } from './companion'
 import { useWorkspaceStore } from './workspace'
 import { useNotificationStore } from './notifications'
 import { subscribeColumns, fetchColumns, createColumn, renameColumn, deleteColumn, seedDefaultColumns, updateColumn, reorderColumns } from '@/services/columnService'
-import { subscribeBoardTasks, createTask, updateTask, moveTask, moveTaskToBoard, deleteTask, moveAllTasks, setBlockedBy, fetchComments } from '@/services/taskService'
-import { canFinish, waitingMessage, MAX_BLOCKERS, makesLoop } from '@/utils/deps'
+import { subscribeBoardTasks, createTask, updateTask, moveTask, moveTaskToBoard, deleteTask, moveAllTasks, fetchComments } from '@/services/taskService'
 import { taskHit, fileHits, commentHit, assigneeHit, MIN_COMMENT_SEARCH } from '@/utils/search'
 import { fromInput, toInput } from '@/utils/dates'
 import { subscribeUsers } from '@/services/userService'
@@ -375,7 +374,6 @@ export const useBoardStore = defineStore('board', () => {
   const saveTask = (task, changes, notes, { quiet = false } = {}) => run(async () => {
     const column = columnsFor(task.boardId).find((c) => c.id === changes.columnId)
     const moving = !!column && column.id !== task.columnId
-    if (moving && column.isDone && !canFinish(task, tasks.value)) { ui.toast(waitingMessage(task, tasks.value), 'error'); return false }
     // a ticket's card: status, title and description go to the PMS first (it may refuse); other fields are TMS only
     if (isIssueTask(task) && (moving || 'title' in changes || 'description' in changes)) {
       await pushToPms(task, {
@@ -406,7 +404,6 @@ export const useBoardStore = defineStore('board', () => {
     const cols = await loadColumnsFor(dest.boardId)
     const column = cols.find((c) => c.id === columnId) ?? columnByStatus(cols, task.status) ?? cols.find((c) => !c.archived)
     if (!column) { ui.toast('That board has no columns yet', 'error'); return false }
-    if (column.isDone && !task.completedAt && !canFinish(task, tasks.value)) { ui.toast(waitingMessage(task, tasks.value), 'error'); return false }
     const known = tasks.value.some((t) => t.columnId === column.id)
     if (isLeadCard(task)) { // a PMS listing's card stays on the Owner Leads board; a column change there goes to the PMS
       if (dest.boardId !== task.boardId) { ui.toast(`${task.pmsLink.id}'s card stays on the Owner Leads board (it is a PMS listing)`, 'error'); return false }
@@ -489,7 +486,7 @@ export const useBoardStore = defineStore('board', () => {
       else skipped.push(t)
     }
     if (done) ui.toast(`${done} task${done === 1 ? '' : 's'} changed`)
-    if (skipped.length) ui.toast(`${skipped.length} task${skipped.length === 1 ? ' was' : 's were'} not changed (no permission, a missing column, or still waiting on another task)`, 'error')
+    if (skipped.length) ui.toast(`${skipped.length} task${skipped.length === 1 ? ' was' : 's were'} not changed (no permission, or a missing column)`, 'error')
     return done
   }
   function bulkRemove(list) {
@@ -502,22 +499,6 @@ export const useBoardStore = defineStore('board', () => {
 
   // a new deadline from the Calendar page (a card dropped on another day); key = "YYYY-MM-DD"
   const setDue = (task, key) => (toInput(task.dueDate) === key ? Promise.resolve(false) : saveTask(task, { dueDate: fromInput(key) }, ['changed due date'], { quiet: true }).then((ok) => { if (ok) ui.toast(`Deadline moved to ${fromInput(key).toDate().toLocaleDateString('en-MY', { day: 'numeric', month: 'short' })}`); return ok }))
-
-  // ----- dependencies (26 Nov 2026) -----
-  const addBlocker = (task, blockerId) => run(async () => {
-    const list = task.blockedBy ?? []
-    if (list.includes(blockerId)) return true
-    if (list.length >= MAX_BLOCKERS) { ui.toast(`A task can wait on up to ${MAX_BLOCKERS} tasks`, 'error'); return false }
-    if (makesLoop(task.id, blockerId, tasks.value)) { ui.toast('That would make the two tasks wait on each other forever', 'error'); return false }
-    const other = tasks.value.find((t) => t.id === blockerId)
-    await setBlockedBy(task.id, [...list, blockerId], auth.profile, { action: 'now waits on', detail: other?.title ?? '' })
-    return true
-  }, 'Could not add it')
-  const removeBlocker = (task, blockerId) => run(async () => {
-    const other = tasks.value.find((t) => t.id === blockerId)
-    await setBlockedBy(task.id, (task.blockedBy ?? []).filter((id) => id !== blockerId), auth.profile, { action: 'no longer waits on', detail: other?.title ?? 'a task' })
-    return true
-  }, 'Could not remove it')
 
   // Called after a drop. `ids` is the final card order of the target column as shown on screen.
   // Cards being saved after a drag: { [taskId]: 'saving' | 'saved' }. TaskCard shows "Syncing" then a tick.
@@ -550,7 +531,6 @@ export const useBoardStore = defineStore('board', () => {
     const next = tasks.value.find((t) => t.id === ids[i + 1])
     const position = positionBetween(prev?.position, next?.position)
     if (task.columnId === column.id && task.position === position) return
-    if (column.isDone && task.columnId !== column.id && !canFinish(task, tasks.value)) { ui.toast(waitingMessage(task, tasks.value), 'error'); resetTasks(); return }
     // a ticket's card changing column: the PMS first (it refuses, e.g., a locked Completed ticket; the card then goes back)
     if (task.columnId !== column.id) await pushToPms(task, { column, columns: columnsFor(task.boardId) }, auth.profile)
     if (task.columnId !== column.id && isLeadCard(task)) await pushLeadToPms(task, { column }, auth.profile)
@@ -617,6 +597,6 @@ export const useBoardStore = defineStore('board', () => {
     start, stop, clearFilters, tasksIn, columnsFor, loadColumnsFor, columnNameOf, boardLabelOf, roleOfBoard, ticketBoardFor,
     addTask, saveTask, moveToBoard, removeTask, dropTask, syncState, addColumn, rename, updateColumnSettings, archiveColumn, moveColumn,
     taskCount, ownTaskCount, removeColumn, seedColumns,
-    bulkChange, bulkRemove, canChange, canRemove, setDue, addBlocker, removeBlocker, commentIndex, commentsLoading,
+    bulkChange, bulkRemove, canChange, canRemove, setDue, commentIndex, commentsLoading,
   }
 })

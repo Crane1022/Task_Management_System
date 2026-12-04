@@ -208,11 +208,6 @@ export function removeAttachment(taskId, attachmentId, user) {
   }, user)
 }
 
-// ---------- dependencies (26 Nov 2026): `blockedBy` = the IDs of the tasks that must be finished first ----------
-export function setBlockedBy(taskId, ids, user, note) {
-  return changeTask(taskId, () => ({ changes: { blockedBy: ids }, note }), user)
-}
-
 // ---------- comments: tasks/{taskId}/comments/{id}, readable only by people who can read the task ----------
 export function subscribeComments(taskId, onData, onError) {
   return onSnapshot(commentsRef(taskId), (snap) => {
