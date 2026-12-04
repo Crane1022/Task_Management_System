@@ -21,6 +21,7 @@ Headers: `Authorization: Bearer <PMS ID token>` and `Content-Type: application/j
 | `inbox` | Director, Procurement | Director: `departmentId` (default `procurement`); Procurement: always its own department | `{ ok, departmentId, tasks: [{ id, title, description, status, priority, dueDate, createdAt, createdByName, subtasksTotal }] }`: open tasks with no `pmsKey`, oldest first, up to 50 |
 | `link` | Director, or a user whose department (from their PMS role) is the task's | `taskId` + `pmsLink` `{ type, id }` | `{ ok, taskId, pmsKey }`; 409 if the task is linked to another record already (the same link again is fine) |
 | `maintenanceBoards` | any active PMS staff | none | `{ boards: [{ id, name, pmsPropertyId }] }`: the property boards of the Maintenance workspace |
+| `aircon` | Director, Operations, or the PMS custom role named Maintenance | `propertyId` (a PMS property ID) | `{ ok, propertyId, boardId, due, created, updated, completed, reopened, unchanged }`. See **Aircon services** below |
 | `issue` | any active PMS staff who can see the ticket in the PMS | `id` (`IS-0001`), `boardId` (optional: a Maintenance board for a new task) | `{ ok, taskId, boardId, columnId, column, status }`; `taskId: null` with `skipped` for a Completed ticket that has no task yet. See **Maintenance tickets** below |
 | `ownerLeads` | Director, Procurement, Marketing, Operations | none | `{ ok, boardId, leads: [{ taskId, title, description, createdAt, updatedAt, dueDate, column, status, assigneeUids, createdByName, pmsLink }] }`: every card of the Owner Leads board, oldest first. See **Owner Leads** below |
 | `moveOwnerLead` | Director, Procurement | `taskId` + `status` (`new`, `progress`, `signed`, `live`, `cancelled`) | `{ ok, taskId, column, status, moved }`: the card goes to the end of that status's column, in any direction |
@@ -73,6 +74,24 @@ A card in any other column comes back with `status: null`. **Start listing** in 
 
 **TMS -> PMS.** A card linked to a listing (`newOwnerListing:NL-000n`) that is moved to another column here (drag and drop, the status list in the task window, Move to board within the same board, deleting a column), renamed, or whose description is edited, is written to the PMS listing **first**, as the signed-in person (`src/services/pmsOwnerLeads.js`), like Maintenance tickets. The listing gets `status`, `signedAt` / `liveAt` (set on the way forward, removed on the way back, for the aging counter), `prevStatus` and `cancelledAt` / `cancelledBy` / `cancelledByUid` / `cancelReason` ("Moved to Cancelled in the task system") for Cancelled, `tmsColumn`, `tmsTitle`, `description`, and a history line. The PMS rules decide (Directors and Procurement move a listing, only Directors reopen a Cancelled one); if the PMS refuses, the card is not changed. A linked card can't go back to New, can't move to another board and can't be deleted (move it to Cancelled). Assignees, dates and the checklist stay in the TMS only. **PMS -> TMS:** when a listing's Description changes in the PMS, its next `update` carries `description` and the card's description is replaced (activity "description (from the PMS)"). The pure mapping is `leadChanges` in `api/_lib/ownerLeadStatus.js`. Renaming the board, the workspace or a column breaks the match: keep the names above.
 
+## Aircon services (PMS Operations > Aircon Service -> the Aircon Services workspace)
+
+Added 3 Dec 2026 (Khairul). The code is in `api/_pms-aircon.js` (PMS -> TMS) and `src/services/pmsAircon.js` (TMS -> PMS, the checklist only).
+
+**TMS -> PMS (the checklist).** Saving an aircon card whose checklist changed writes the PMS **first**, as the signed-in person (like Maintenance tickets); if the PMS refuses, the card is not saved. Ticking aircons makes **one PMS service record** for the unit, dated today (Malaysia), with the ticked aircons, the person as the staff, and the note "From the task system". Adding an item adds an aircon with that name to the PMS unit (`airconList`, as "Edit aircons" there); ticked at the same time, it is in the new record too. Renaming an item renames that aircon. **Not allowed:** removing an aircon item (no bin on them; refused if tried), and unticking an aircon that already has a service (a Director deletes the record in the PMS). Names: up to 40 characters, no two the same, up to 20 aircons. The PMS rules decide who may (Directors, Operations, Maintenance; their own properties). After the save, the card is synced from the PMS again (all serviced: it goes to DONE). Other fields (assignees, dates, priority, comments) stay in the TMS only.
+
+**What gets a card.** A unit with at least one aircon that is **Overdue** or **Due soon** (next service within 30 days), using the same sums as the PMS page (`src/lib/aircon.js` there, copied into `_pms-aircon.js`: keep both in step). A unit whose aircons were never serviced gets no card.
+
+**Where.** The workspace named **Aircon Services** (capitals and spaces ignored), or `AIRCON_WORKSPACE_ID`. Each PMS property has its own board, found by `pmsPropertyId` or made the first time the property has a due unit (id `aircon-<propertyId>`, the property's name, columns TODO, DOING, DONE).
+
+**The card.** One per unit per service round, id `aircon-<first 16 hex of sha1(unitId)>-<due date>`. PMS unit ids contain `_`, and a task id must not (activity records are `<taskId>_<slot>`), hence the hash. Cards made by the first version (ids with `_`, which could not be edited in the browser) are removed and made again on the next sync. Title "C-01-05: aircon service due 15 Dec 2026", due date = the earliest next service of its due aircons, labels `PMS`, `Aircon` and the unit code, department Maintenance (or Operations when there is none), no assignees. The description lists every aircon with its last and next service. The checklist has one line per aircon, ticked when the PMS has a service for it and its next one is more than 30 days away. While a unit has an open card, that card is updated (title, due date, checklist) rather than a new one made. Fields `airconPropertyId`, `airconUnitId`, `airconDue` and `pmsLink { type: 'aircon', id: <unitId> }` mark these cards.
+
+**Columns.** New cards go to the first open column. When every aircon is ticked, the card goes to the done column. Cards people move to DOING (or a column they add) stay there. A card moved to done in the TMS while the PMS still has an aircon unserviced goes back to the first open column on the next sync. The checklist always follows the PMS: a change the PMS did not accept never reaches the card.
+
+**When.** The PMS Aircon Service page sends `aircon` for each property with a due unit when the page is opened, and for the property of a service record after it is saved or deleted. The server reads the property, its units and its service records from the PMS with the caller's token (`documents:runQuery` on `propertyId`), so the PMS rules decide what they may see.
+
+**Setup.** Deploy the TMS. Make sure the workspace is named exactly `Aircon Services` and the people who work the cards are members of it. No PMS rules change is needed.
+
 ## Environment variables (Vercel > Project > Settings > Environment Variables)
 
 | Variable | Where | Value |
@@ -83,6 +102,7 @@ A card in any other column comes back with `status: null`. **Start listing** in 
 | `ALLOWED_ORIGINS` | functions | the PMS site address(es), comma separated, e.g. `https://<pms-domain>,http://localhost:5173`. The TMS's own address is always allowed. |
 | `PMS_PROJECT_ID` | functions | optional, defaults to `widebed-pmsdashboard` |
 | `MAINTENANCE_WORKSPACE_ID` | functions | optional: the ID of the Maintenance workspace. Without it, the workspace named `Maintenance` is used |
+| `AIRCON_WORKSPACE_ID` | functions | optional: the ID of the Aircon Services workspace. Without it, the workspace named `Aircon Services` is used |
 
 Redeploy after changing them. The `VITE_*` values are baked in at build time.
 

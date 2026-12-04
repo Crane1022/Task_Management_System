@@ -16,6 +16,9 @@
 //           _pms-issues.js                                                               -> { ok, taskId, column, status }
 //   maintenanceBoards  Any active PMS staff. The property boards of the Maintenance workspace (the PMS Property list)
 //                                                                       -> { boards: [{ id, name, pmsPropertyId }] }
+//   aircon  Director, Operations or Maintenance.  data: { propertyId }. Units of that PMS property due for an aircon service
+//           get a card in the "Aircon Services" workspace, one board per property (read from the PMS as the caller),
+//           see _pms-aircon.js            -> { ok, propertyId, boardId, due, created, updated, completed, reopened, unchanged }
 //   ownerLeads  Director, Procurement, Marketing, Operations. Every card of the "Owner Leads" board (workspace
 //           "Business Development & Procurement"), see _pms-owner-leads.js
 //           -> { ok, boardId, leads: [{ taskId, title, description, createdAt, updatedAt, dueDate, column,
@@ -42,6 +45,7 @@ import { getServices, handle, pmsUser, readPmsDoc, staffFrom, bodyOf, text, Http
 import { performanceTasks } from './_pms-performance.js'
 import { syncStaff } from './_pms-staff.js'
 import { syncIssue, maintenanceBoards } from './_pms-issues.js'
+import { syncAircon } from './_pms-aircon.js'
 import { ensureAssignees } from './_lib/assignees.js'
 import { ownerLeads, moveOwnerLead, commentOwnerLead, deleteOwnerLead, isOwnerLeadCard, OWNER_LEAD_LINK_TYPE } from './_pms-owner-leads.js'
 import { MAIN_BOARD as BOARD_ID, boardColumns, endPosition, commitOrConflict } from './_lib/board.js'
@@ -317,6 +321,7 @@ export default handle(async (req) => {
   if (action === 'link') return link(me, taskId, data || {})
   if (action === 'issue') return syncIssue(me, data || {})
   if (action === 'maintenanceBoards') return maintenanceBoards()
+  if (action === 'aircon') return syncAircon(me, data || {})
   if (action === 'ownerLeads') return ownerLeads(me)
   if (action === 'moveOwnerLead') return moveOwnerLead(me, taskId, data || {})
   if (action === 'commentOwnerLead') return commentOwnerLead(me, taskId, data || {})
