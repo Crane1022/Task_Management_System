@@ -319,6 +319,16 @@ async function updateFor(db, FieldValue, me, id, issue, snap) {
   if (issue.title && issue.title !== t.title) { changes.title = issue.title; logs.push(['updated', `title synced from ${id} in the PMS`]) }
   if (issue.body !== (t.description ?? '')) { changes.description = issue.body; logs.push(['updated', `description synced from ${id} in the PMS`]) }
 
+  // 9 Dec 2026 (Khairul): the unit can now be changed in the PMS (Edit ticket). A card is made with the labels
+  // ['PMS', <ticket id>, <unit>], so the unit is the third label; other labels people added stay as they are.
+  const labels = Array.isArray(t.labels) ? t.labels : []
+  const ours = labels[0] === 'PMS' && labels[1] === id
+  const oldUnit = ours ? (labels[2] || '') : ''
+  if (issue.unit && issue.unit !== oldUnit && !labels.includes(issue.unit)) {
+    changes.labels = ours ? ['PMS', id, issue.unit, ...labels.slice(oldUnit ? 3 : 2)] : [...labels, issue.unit]
+    logs.push(['updated', `unit synced from ${id} in the PMS (${oldUnit ? `was ${oldUnit}, now ` : ''}${issue.unit})`])
+  }
+
   const want = issue.status
   let to = here
   if (['open', 'progress', 'done'].includes(want) && (!here || pmsStatusOfColumn(here, columns) !== want)) {
