@@ -14,6 +14,9 @@
 //   - Every aircon ticked: the card moves to the done column. A card moved to done in the TMS while the PMS has no service
 //     record yet goes back to the first open column on the next sync. Cards people moved to DOING (or a column they added)
 //     stay there until done.
+//   - A service recorded for a unit with nothing due (a first service, or an early one) makes a card straight in the done
+//     column (10 Dec 2026): id aircon-<hash>-done-<service date>. Only services dated in the last 30 days, so old history
+//     does not fill the board. Never changed afterwards.
 //   - One way, PMS -> TMS. Assignees, priority, comments and attachments stay in the TMS only.
 import { addActivities } from './_lib/activity.js'
 import { getServices, readPmsDoc, text, HttpError, PMS_PROJECT, isDirectorRole } from './_lib/pms.js'
@@ -189,6 +192,36 @@ async function createCard(db, FieldValue, Timestamp, me, ctx, unit, list, due) {
   return 'created'
 }
 
+// 10 Dec 2026 (Khairul): the work done, as a card straight in the done column
+const RECENT_DAYS = 30
+export const doneCardId = (unitId, day) => cardId(unitId, `done-${day}`)
+async function createDoneCard(db, FieldValue, Timestamp, me, ctx, unit, list, lastDay) {
+  const { board, columns, departmentId, propertyId, propertyName, workspaceId } = ctx
+  const column = liveColumns(columns).find((c) => c.isDone)
+  if (!column) return null // a board someone left without a done column
+  const c = cardFor(unit, list, [], propertyName)
+  const title = `${unit.unitCode}: aircon serviced ${niceDay(lastDay)}`
+  const now = FieldValue.serverTimestamp()
+  const ref = db.collection('tasks').doc(doneCardId(unit.id, lastDay))
+  const batch = db.batch()
+  batch.create(ref, {
+    projectId: DEFAULT_PROJECT_ID, boardId: board.id, workspaceId,
+    columnId: column.id, status: column.name.toUpperCase(), position: await endPosition(db, column.id),
+    title, description: c.description, category: '', departmentId, priority: 'medium',
+    assignedTo: [], subtasks: c.subtasks, labels: c.labels, attachments: [],
+    startDate: null, dueDate: dayTs(lastDay, Timestamp), estimatedHours: null, completedAt: now,
+    pmsLink: { type: AIRCON_LINK_TYPE, id: unit.id }, pmsKey: `${AIRCON_LINK_TYPE}:${unit.id}`, source: 'pms',
+    airconPropertyId: propertyId, airconUnitId: unit.id, airconDue: lastDay,
+    createdBy: me.uid, createdByName: me.name, createdAt: now, updatedAt: now, activitySeq: 1,
+  })
+  addActivities(db, FieldValue, batch, ref.id, 0, me, [['created', `${title} (PMS Aircon Service)`]])
+  try { await batch.commit() } catch (e) {
+    if (e?.code === 6 || e?.code === 'already-exists') return null // made already
+    throw e
+  }
+  return 'recorded'
+}
+
 // Brings one card in step with the unit: an open card, or a done card of the same round that the PMS says is not finished.
 async function updateCard(db, FieldValue, Timestamp, me, ctx, snap, unit, list, due) {
   const t = snap.data()
@@ -284,7 +317,7 @@ export async function syncAircon(me, data) {
     if (u && !d.id.includes('_')) (cardsByUnit[u] = cardsByUnit[u] || []).push(d)
   }
 
-  const out = { ok: true, propertyId, boardId: null, due: 0, created: 0, updated: 0, completed: 0, reopened: 0, unchanged: 0 }
+  const out = { ok: true, propertyId, boardId: null, due: 0, created: 0, updated: 0, completed: 0, reopened: 0, recorded: 0, unchanged: 0 }
   const base = { propertyId, propertyName } // enough to update a card; the board is only looked up (or made) to add one
   let ctx = null
   const context = async () => {
@@ -296,6 +329,7 @@ export async function syncAircon(me, data) {
     return ctx
   }
 
+  const recentFrom = new Date(Date.parse(today + 'T00:00:00Z') - RECENT_DAYS * 86400e3).toISOString().slice(0, 10)
   for (const u of units) {
     if (u.active === false || typeof u.unitCode !== 'string' || !u.unitCode.trim() || !ID.test(u.id)) continue
     const unit = { id: u.id, unitCode: text(u.unitCode, 40) }
@@ -315,7 +349,15 @@ export async function syncAircon(me, data) {
       result = same
         ? await updateCard(db, FieldValue, Timestamp, me, await context(), same, unit, list, dueDay) // done before, not finished in the PMS
         : await createCard(db, FieldValue, Timestamp, me, await context(), unit, list, dueDay)
-    } else result = null
+    } else {
+      result = null
+      // Nothing due: record a recent service, unless a card of this unit was already finished on or after that day
+      const lastDay = list.map((a) => a.last).sort().pop() || ''
+      const covered = cards.some((d) => msOf(d.data().completedAt) !== null && myToday(msOf(d.data().completedAt)) >= lastDay)
+      if (lastDay >= recentFrom && !covered && !cards.some((d) => d.id === doneCardId(u.id, lastDay))) {
+        result = await createDoneCard(db, FieldValue, Timestamp, me, await context(), unit, list, lastDay)
+      }
+    }
     if (result) out[result]++
   }
   return out
