@@ -77,7 +77,7 @@ const msOf = (t) => t?.toMillis?.() ?? t?.toDate?.()?.getTime?.() ?? null
 // A history entry is a note when the PMS saved it with kind 'note'; older entries are told apart by their wording, as the PMS page does
 // (what the system did = assigned, status, message sent, logged; the free text after it is the note)
 const SYS_START = /^((?:(?:Assigned to|Unassigned|Status:)[^.]*\.\s*)+)([\s\S]*)$/
-const SYS_ONLY = /^(Logged|Assigned|Unassigned|Status:|Linked eZee|Updated tenant|Updated the customer|WhatsApp sent|Email sent|Moved the card|Booking)/
+const SYS_ONLY = /^(Logged|Assigned|Unassigned|Status:|Linked eZee|Updated tenant|Updated the customer|WhatsApp sent|Email sent|Phone call:|Moved the card|Booking)/
 // One history entry as { sys, note }: sys = what the system did (shown in the PMS Activity list), note = what a person wrote
 function splitEntry(h) {
   const t = String(h?.text ?? '').trim()
