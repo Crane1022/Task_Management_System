@@ -17,6 +17,7 @@ import { pushToPms, raiseInPms, syncIssue, clearDeletedTickets, deleteInPms } fr
 import { isIssueTask, MAINTENANCE_WORKSPACE } from '@/utils/issueStatus'
 import { pushLeadToPms, leadListingGone } from '@/services/pmsOwnerLeads'
 import { isAirconCard, pushAirconToPms, syncAircon } from '@/services/pmsAircon'
+import { isTenantLeadCard, pushTenantLeadToPms } from '@/services/pmsTenantLeads'
 import { isLinkedLead, isOwnerLeadsWorkspace, isOwnerLeadsBoardDoc } from '@/utils/ownerLeadStatus'
 import { startOfToday } from '@/utils/dates'
 import { STEP, byPosition, positionBetween, mergeColumnOrder } from '@/utils/ordering'
@@ -386,6 +387,8 @@ export const useBoardStore = defineStore('board', () => {
       await pushLeadToPms(task, { column: moving ? column : null, title: 'title' in changes ? changes.title : null,
         description: 'description' in changes ? (changes.description ?? '') : null }, auth.profile)
     }
+    // a Tenant Leads card changing column: the lead's status is written to the PMS first (it may refuse)
+    if (isTenantLeadCard(task) && moving) await pushTenantLeadToPms(task, column, auth.profile)
     // an aircon card's checklist: ticks, new and renamed aircons go to the PMS first (it may refuse); 3 Dec 2026
     const airconChecklist = isAirconCard(task) && 'subtasks' in changes
     if (airconChecklist) changes.subtasks = await pushAirconToPms(task, changes.subtasks, auth.profile) ?? changes.subtasks
@@ -413,6 +416,7 @@ export const useBoardStore = defineStore('board', () => {
       if (dest.boardId !== task.boardId) { ui.toast(`${task.pmsLink.id}'s card stays on the Owner Leads board (it is a PMS listing)`, 'error'); return false }
       await pushLeadToPms(task, { column }, auth.profile)
     }
+    if (isTenantLeadCard(task) && task.columnId !== column.id) await pushTenantLeadToPms(task, column, auth.profile)
     if (isIssueTask(task)) { // a ticket's card: its status, and its property when it goes to another property's board
       const toBoard = wsStore.boardById(dest.boardId)
       const property = dest.boardId !== task.boardId && isMaintenanceBoard(dest.boardId) && toBoard ? { name: toBoard.name, id: toBoard.pmsPropertyId || null } : null
@@ -538,6 +542,7 @@ export const useBoardStore = defineStore('board', () => {
     // a ticket's card changing column: the PMS first (it refuses, e.g., a locked Completed ticket; the card then goes back)
     if (task.columnId !== column.id) await pushToPms(task, { column, columns: columnsFor(task.boardId) }, auth.profile)
     if (task.columnId !== column.id && isLeadCard(task)) await pushLeadToPms(task, { column }, auth.profile)
+    if (task.columnId !== column.id && isTenantLeadCard(task)) await pushTenantLeadToPms(task, column, auth.profile)
     await moveTask(task, column, position, auth.profile)
     if (task.columnId !== column.id) notif.taskMoved(task, column.name, column.isDone)
     if (column.isDone && task.columnId !== column.id) companion.react('completed') // a card dropped into a completed column

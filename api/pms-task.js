@@ -45,6 +45,7 @@ import { getServices, handle, pmsUser, readPmsDoc, staffFrom, bodyOf, text, Http
 import { performanceTasks } from './_pms-performance.js'
 import { syncStaff } from './_pms-staff.js'
 import { syncIssue, maintenanceBoards } from './_pms-issues.js'
+import { syncTenantLead } from './_pms-tenant-leads.js'
 import { syncAircon } from './_pms-aircon.js'
 import { ensureAssignees } from './_lib/assignees.js'
 import { ownerLeads, moveOwnerLead, commentOwnerLead, deleteOwnerLead, isOwnerLeadCard, OWNER_LEAD_LINK_TYPE } from './_pms-owner-leads.js'
@@ -320,6 +321,7 @@ export default handle(async (req) => {
   if (action === 'inbox') return inbox(me, data || {})
   if (action === 'link') return link(me, taskId, data || {})
   if (action === 'issue') return syncIssue(me, data || {})
+  if (action === 'tenantLead') return syncTenantLead(me, data || {})
   if (action === 'maintenanceBoards') return maintenanceBoards()
   if (action === 'aircon') return syncAircon(me, data || {})
   if (action === 'ownerLeads') return ownerLeads(me)
